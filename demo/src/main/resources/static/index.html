@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Управление продуктами</title>
+    <style>
+        body { font-family: Arial; max-width: 800px; margin: 0 auto; padding: 20px; }
+        .container { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .form-group, .search-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; }
+        input, select { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
+        button { background-color: #007bff; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; margin: 5px; }
+        button:hover { background-color: #0056b3; }
+        .button-danger { background-color: #dc3545; }
+        .button-danger:hover { background-color: #c82333; }
+        .button-success { background-color: #28a745; }
+        .button-success:hover { background-color: #218838; }
+        .product-item { padding: 10px; border: 1px solid #ddd; margin: 5px 0; border-radius: 4px; display: flex; justify-content: space-between; align-items: center; }
+        .product-info { flex-grow: 1; }
+        .product-actions { display: flex; gap: 5px; }
+        .sort-section { background: #f8f9fa; padding: 15px; border-radius: 5px; margin: 15px 0; }
+        .sort-controls { display: flex; gap: 10px; align-items: center; }
+        .sort-controls select { width: auto; }
+        .section { margin-bottom: 30px; padding-bottom: 20px; border-bottom: 1px solid #eee; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎯 Управление продуктами</h1>
+        
+        <!-- Форма добавления продукта -->
+        <div class="section">
+            <h2>Добавить новый продукт</h2>
+            <form id="productForm">
+                <div class="form-group">
+                    <label for="title">Название продукта:</label>
+                    <input type="text" id="title" placeholder="Введите название" required>
+                </div>
+                <div class="form-group">
+                    <label for="price">Цена:</label>
+                    <input type="number" id="price" placeholder="Введите цену" min="1" required>
+                </div>
+                <button type="submit" class="button-success">➕ Добавить продукт</button>
+            </form>
+        </div>
+
+        <!-- Форма поиска -->
+        <div class="section">
+            <h2>Поиск продукта</h2>
+            <form id="productSearch">
+                <div class="search-group">
+                    <label for="searchId">Введите ID продукта:</label>
+                    <input type="number" id="searchId" placeholder="Введите ID">
+                </div>
+                <button type="submit">🔍 Найти по ID</button>
+                <div id="foundProducts"></div>
+            </form>
+        </div>
+
+        <!-- Сортировка -->
+        <div class="section">
+            <div class="sort-section">
+                <h2>Сортировка продуктов</h2>
+                <div class="sort-controls">
+                    <label for="sortField">Сортировать по:</label>
+                    <select id="sortField">
+                        <option value="id">ID</option>
+                        <option value="title">Названию</option>
+                        <option value="price">Цене</option>
+                    </select>
+                    
+                    <label for="sortDirection">Направление:</label>
+                    <select id="sortDirection">
+                        <option value="asc">По возрастанию</option>
+                        <option value="desc">По убыванию</option>
+                    </select>
+                    
+                    <button onclick="loadSortedProducts()" class="button-success">🔄 Применить сортировку</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Список продуктов -->
+        <div class="section">
+            <h2>Список продуктов</h2>
+            <div style="display: flex; gap: 10px; margin-bottom: 15px;">
+                <button onclick="loadProducts()" class="button-success">🔄 Обновить список</button>
+                <button onclick="loadSortedProducts()" class="button-success">📊 Показать отсортированный список</button>
+                <button onclick="clearSort()" class="">❌ Сбросить сортировку</button>
+            </div>
+            <div id="productsList"></div>
+            <div id="sortInfo" style="margin-top: 10px; font-style: italic; color: #666;"></div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = '/api/products';
+        let currentSortField = '';
+        let currentSortDirection = '';
+
+        // Добавление продукта через JSON
+        document.getElementById('productForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const product = {
+                title: document.getElementById('title').value,
+                price: parseInt(document.getElementById('price').value)
+            };
+
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: {  
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(product)
+                });
+
+                if (response.ok) {
+                    alert('✅ Продукт успешно добавлен!');
+                    this.reset();
+                    loadProducts(); // Загружаем обычный список после добавления
+                } else {
+                    const errorData = await response.json();
+                    alert('❌ Ошибка при добавлении продукта: ' + (errorData.message || 'Неизвестная ошибка'));
+                }
+            } catch (error) {
+                alert('❌ Ошибка сети: ' + error.message);
+            }
+        });
+
+        // Поиск продукта по Id
+        document.getElementById("productSearch").addEventListener('submit', async function(e) {
+            e.preventDefault();
+
+            const searchId = document.getElementById("searchId").value;
+            if (!searchId) {
+                alert('❌ Введите ID для поиска');
+                return;
+            }
+
+            try {
+                const response = await fetch(API_URL + `/${searchId}`);
+                
+                if (response.status === 404) {
+                    document.getElementById('foundProducts').innerHTML = 
+                        '<div style="color: #dc3545; padding: 10px; background: #f8d7da; border-radius: 4px;">❌ Продукт с ID ' + searchId + ' не найден</div>';
+                    return;
+                }
+                
+                if (!response.ok) {
+                    throw new Error('Ошибка сервера: ' + response.status);
+                }
+
+                const product = await response.json();
+                const foundProductsDiv = document.getElementById("foundProducts");
+                
+                foundProductsDiv.innerHTML = `
+                    <div class="product-item">
+                        <div class="product-info">
+                            <strong>${product.id}. ${product.title}</strong> - ${product.price} руб.
+                        </div>
+                        <div class="product-actions">
+                            <button onclick="editProduct(${product.id})">✏️ Редактировать</button>
+                            <button onclick="deleteProduct(${product.id})" class="button-danger">🗑️ Удалить</button>
+                        </div>
+                    </div>
+                `;
+            }
+            catch (error) {
+                console.error('Ошибка поиска:', error);
+                document.getElementById('foundProducts').innerHTML = 
+                    '<div style="color: #dc3545; padding: 10px; background: #f8d7da; border-radius: 4px;">❌ Ошибка: ' + error.message + '</div>';
+            }
+        });
+
+        // Загрузка всех продуктов (без сортировки)
+        async function loadProducts() {
+            try {
+                const response = await fetch(API_URL);
+                const products = await response.json();
+                
+                displayProducts(products, 'Обычный список (без сортировки)');
+            } catch (error) {
+                document.getElementById('productsList').innerHTML = 
+                    '<div style="color: #dc3545; padding: 10px; background: #f8d7da; border-radius: 4px;">Ошибка загрузки: ' + error.message + '</div>';
+            }
+        }
+
+        // Загрузка отсортированных продуктов
+        async function loadSortedProducts() {
+            const sortField = document.getElementById('sortField').value;
+            const sortDirection = document.getElementById('sortDirection').value;
+            
+            currentSortField = sortField;
+            currentSortDirection = sortDirection;
+
+            try {
+                const url = `${API_URL}?sortBy=${sortField}&direction=${sortDirection}`;
+                const response = await fetch(url);
+                const products = await response.json();
+                
+                const sortText = getSortDescription(sortField, sortDirection);
+                displayProducts(products, sortText);
+            } catch (error) {
+                document.getElementById('productsList').innerHTML = 
+                    '<div style="color: #dc3545; padding: 10px; background: #f8d7da; border-radius: 4px;">Ошибка загрузки: ' + error.message + '</div>';
+            }
+        }
+
+        // Отображение продуктов в списке
+        function displayProducts(products, sortInfo) {
+            const productsList = document.getElementById('productsList');
+            const sortInfoDiv = document.getElementById('sortInfo');
+            
+            if (products.length === 0) {
+                productsList.innerHTML = '<div style="padding: 20px; text-align: center; color: #666;">Нет продуктов для отображения</div>';
+                sortInfoDiv.textContent = '';
+                return;
+            }
+
+            productsList.innerHTML = products.map(product => `
+                <div class="product-item">
+                    <div class="product-info">
+                        <strong>${product.id}. ${product.title}</strong> - ${product.price} руб.
+                    </div>
+                    <div class="product-actions">
+                        <button onclick="editProduct(${product.id})">✏️ Редактировать</button>
+                        <button onclick="deleteProduct(${product.id})" class="button-danger">🗑️ Удалить</button>
+                    </div>
+                </div>
+            `).join('');
+
+            sortInfoDiv.textContent = sortInfo;
+        }
+
+        // Получение текстового описания сортировки
+        function getSortDescription(field, direction) {
+            const fieldNames = {
+                'id': 'ID',
+                'title': 'названию',
+                'price': 'цене'
+            };
+            
+            const directionNames = {
+                'asc': 'по возрастанию',
+                'desc': 'по убыванию'
+            };
+            
+            return `Сортировка по ${fieldNames[field]} ${directionNames[direction]}`;
+        }
+
+        // Сброс сортировки
+        function clearSort() {
+            document.getElementById('sortField').value = 'id';
+            document.getElementById('sortDirection').value = 'asc';
+            loadProducts();
+        }
+
+        // Удаление продукта
+        async function deleteProduct(id) {
+            if (!confirm('Вы уверены, что хотите удалить этот продукт?')) return;
+            
+            try {
+                const response = await fetch(`${API_URL}/${id}`, {
+                    method: 'DELETE'
+                });
+
+                if (response.ok) {
+                    alert('✅ Продукт удален');
+                    // Перезагружаем список в текущем режиме сортировки
+                    if (currentSortField && currentSortDirection) {
+                        loadSortedProducts();
+                    } else {
+                        loadProducts();
+                    }
+                } else {
+                    alert('❌ Ошибка при удалении продукта');
+                }
+            } catch (error) {
+                alert('❌ Ошибка удаления: ' + error.message);
+            }
+        }
+
+        // Редактирование продукта (заглушка для будущей реализации)
+        function editProduct(id) {
+            alert('Функция редактирования продукта с ID ' + id + ' будет реализована в будущем');
+            // Здесь можно добавить модальное окно или форму для редактирования
+        }
+
+        // Загружаем продукты при загрузке страницы
+        document.addEventListener('DOMContentLoaded', loadProducts);
+    </script>
+</body>
+</html>
